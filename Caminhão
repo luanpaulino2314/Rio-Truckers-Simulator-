@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Truckers of Europe 3 — Mobile Canvas Edition</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#05070f;overflow:hidden;font-family:'Segoe UI',sans-serif;touch-action:none;user-select:none;}
+canvas{display:block;}
+
+/* ── INTERFACE DO MENU PRINCIPAL (ESTILO ToE3) ── */
+#menu{
+  position:fixed;inset:0;z-index:500;
+  background:radial-gradient(circle at 50% 40%,#1a2333 0%,#080c14 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.title-container{text-align:center;margin-bottom:30px;}
+.gtitle{font-size:46px;font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 4px 12px rgba(0,0,0,0.5);}
+.gtitle span{color:#f59e0b;}
+.gsub{color:#94a3b8;font-size:12px;letter-spacing:6px;text-transform:uppercase;margin-top:4px;}
+
+#garage{display:flex;gap:20px;margin-bottom:35px;max-width:90%;overflow-x:auto;padding:10px;}
+.truck-card{background:linear-gradient(180deg, rgba(30,41,59,0.8) 0%, rgba(15,23,42,0.9) 100%);
+  border:2px solid #334155;border-radius:12px;padding:20px;cursor:pointer;min-width:200px;
+  text-align:center;transition:all 0.2s;box-shadow:0 10px 15px -3px rgba(0,0,0,0.3);}
+.truck-card:hover, .truck-card.active{border-color:#f59e0b;background:rgba(245,158,11,0.1);}
+.truck-icon{font-size:40px;margin-bottom:10px;}
+.truck-name{color:#fff;font-weight:700;font-size:15px;}
+.truck-stats{color:#64748b;font-size:11px;margin-top:6px;line-height:1.5;}
+
+#btnStart{background:linear-gradient(135deg,#f59e0b,#d97706);color:#000;border:none;
+  padding:16px 60px;font-size:18px;font-weight:800;border-radius:30px;cursor:pointer;
+  box-shadow:0 0 30px rgba(245,158,11,0.3);transition:transform 0.1s;}
+#btnStart:hover{transform:scale(1.03);}
+
+/* ── HUD DO CAMIÃO (PAINEL SUPERIOR E CONTROLES) ── */
+#hud-top{position:fixed;top:15px;left:15px;right:15px;z-index:30;display:flex;justify-content:space-between;pointer-events:none;}
+.glass-panel{background:rgba(15,23,42,0.75);backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,0.1);
+  border-radius:10px;padding:10px 15px;color:#fff;}
+  
+#job-panel{width:280px;}
+#job-title{font-size:13px;font-weight:700;color:#f59e0b;}
+#job-desc{font-size:11px;color:#94a3b8;margin:3px 0 8px;}
+.bar-container{background:rgba(255,255,255,0.1);height:6px;border-radius:3px;overflow:hidden;margin-bottom:6px;}
+.bar-fill{height:100%;width:0%;background:#f59e0b;transition:width 0.2s;}
+
+#stats-panel{display:flex;gap:20px;font-size:12px;align-items:center;}
+.stat-item span{color:#64748b;font-size:10px;display:block;text-transform:uppercase;}
+.stat-item b{font-size:14px;color:#f8fafc;}
+
+/* ── NOTIFICAÇÕES EM JOGO ── */
+#toast{position:fixed;top:25%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(15,23,42,0.95);border-left:4px solid #f59e0b;border-radius:6px;
+  padding:15px 30px;color:#fff;font-size:14px;font-weight:600;display:none;z-index:200;
+  box-shadow:0 20px 25px -5px rgba(0,0,0,0.5);text-align:center;pointer-events:none;}
+
+#view-toggle{position:fixed;top:15px;right:15px;z-index:40;background:rgba(15,23,42,0.8);
+  border:1px solid #f59e0b;color:#f59e0b;padding:8px 16px;border-radius:8px;font-weight:700;
+  font-size:12px;cursor:pointer;}
+
+/* Alerta de Colisão */
+#damage-flash{position:fixed;inset:0;background:rgba(239,68,68,0);pointer-events:none;z-index:100;transition:background 0.1s;}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="damage-flash"></div>
+
+<button id="view-toggle">📷 MUDAR CÂMERA (V)</button>
+
+<div id="hud-top">
+  <div id="job-panel" class="glass-panel">
+    <div id="job-title">📦 Sem Carga Ativa</div>
+    <div id="job-desc">Estacione numa empresa para engatar.</div>
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-bottom:2px;">
+        <span>Progresso da Viagem</span><span id="txt-progress">0%</span>
+      </div>
+      <div class="bar-container"><div id="bar-progress" class="bar-fill"></div></div>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-bottom:2px;">
+        <span>Danos do Camião</span><span id="txt-damage" style="color:#ef4444">0%</span>
+      </div>
+      <div class="bar-container" style="background:rgba(239,68,68,0.2)"><div id="bar-damage" class="bar-fill" style="background:#ef4444;"></div></div>
+    </div>
+  </div>
+
+  <div id="stats-panel" class="glass-panel">
+    <div class="stat-item"><span>Velocidade</span><b id="txt-speed">0 km/h</b></div>
+    <div class="stat-item"><span>Marcha</span><b id="txt-gear" style="color:#f59e0b">N</b></div>
+    <div class="stat-item"><span>Combustível</span><b id="txt-fuel">100%</b></div>
+    <div class="stat-item"><span>Euros</span><b id="txt-money" style="color:#10b981">€ 5,000</b></div>
+    <div class="stat-item"><span>Hora</span><b id="txt-time">08:00</b></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="menu">
+  <div class="title-container">
+    <div class="gtitle">TRUCKERS OF <span>EUROPE 3</span></div>
+    <div class="gsub">Canvas Simulation Edition</div>
+  </div>
+  
+  <div id="garage"></div>
+  <button id="btnStart">CONDUZIR / DRIVE</button>
+</div>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════
+//  SISTEMA DE CAMIÕES (BASEADO NO TRUCKERS OF EUROPE 3)
+// ═══════════════════════════════════════
+const TRUCK_MODELS = [
+  { name: "Streamline Eco 4x2", hp: 420, weight: 8200, color: "#1e3a8a", cabinColor: "#2563eb", icon: "🚛" },
+  { name: "Titan X-Road 6x4", hp: 580, weight: 9500, color: "#7c2d12", cabinColor: "#ea580c", icon: "🚚" },
+  { name: "EuroStar Majestic 8x4", hp: 730, weight: 12000, color: "#064e3b", cabinColor: "#10b981", icon: "🚛" }
+];
+let selectedTruckIdx = 0;
+
+// Inicializar garagem visual
+const garageDiv = document.getElementById('garage');
+TRUCK_MODELS.forEach((truck, idx) => {
+  const card = document.createElement('div');
+  card.className = `truck-card ${idx === 0 ? 'active' : ''}`;
+  card.innerHTML = `
+    <div class="truck-icon">${truck.icon}</div>
+    <div class="truck-name">${truck.name}</div>
+    <div class="truck-stats">Potência: ${truck.hp} HP<br>Chassis Premium</div>
+  `;
+  card.onclick = () => {
+    document.querySelectorAll('.truck-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    selectedTruckIdx = idx;
+  };
+  garageDiv.appendChild(card);
+});
+
+// ═══════════════════════════════════════
+//  CONFIGURAÇÃO DO MUNDO URBANO (ESTRADAS E INTERSECÇÕES)
+// ═══════════════════════════════════════
+const WORLD_SIZE = 4000;
+const ROAD_WIDTH = 48;
+
+const ROADS = [
+  { name: "Autoestrada A1 (Eixo Norte)", x0: 200, y0: 2000, x1: 3800, y1: 2000, main: true },
+  { name: "Via Circular Europeia", x0: 2000, y0: 200, x1: 2000, y1: 3800, main: true },
+  { name: "Acesso à Zona Industrial", x0: 600, y0: 600, x1: 3400, y1: 600, main: false },
+  { name: "Rota Comercial Sul", x0: 600, y0: 3200, x1: 3400, y1: 3200, main: false }
+];
+
+const COMPANIES = [
+  { name: "EuroGrains Logistics", x: 400, y: 500, cargo: "Cereal a Granel", pay: 2450, weight: 24000 },
+  { name: "VLT Automotive Factory", x: 3500, y: 700, cargo: "Carros de Luxo", pay: 4800, weight: 18000 },
+  { name: "Rotterdam Cargo Terminal", x: 500, y: 3400, x2: 2000, y2: 2000, cargo: "Contentor Químico", pay: 6200, weight: 28000 },
+  { name: "Shell Fuel Depot", x: 3400, y: 3300, cargo: "Combustível Diesel", pay: 3900, weight: 22000 }
+];
+
+const TRAFFIC_LIGHTS = [
+  { x: 2000, y: 2000, state: 0, timer: 0 }, // Cruzamento Central Principal
+  { x: 2000, y: 600, state: 1, timer: 100 },
+  { x: 2000, y: 3200, state: 2, timer: 50 }
+];
+
+// Elementos Estáticos Cenográficos
+const LOGS_BUILDINGS = [], LOGS_TREES = [];
+function buildScenery() {
+  for (let i = 0; i < 180; i++) {
+    let rx = Math.random() * WORLD_SIZE, ry = Math.random() * WORLD_SIZE;
+    let tooNearRoad = false;
+    ROADS.forEach(r => {
+      // Cálculo simplificado de distância à estrada
+      let dist = Math.abs((r.y1-r.y0)*rx - (r.x1-r.x0)*ry + r.x1*r.y0 - r.y1*r.x0) / Math.hypot(r.x1-r.x0, r.y1-r.y0);
+      if (dist < 90) tooNearRoad = true;
+    });
+    COMPANIES.forEach(c => { if(Math.hypot(rx-c.x, ry-c.y) < 180) tooNearRoad = true; });
+
+    if (!tooNearRoad) {
+      if (Math.random() < 0.4) {
+        LOGS_BUILDINGS.push({ x: rx, y: ry, w: 60+Math.random()*40, h: 80+Math.random()*120, d: 50, color: `hsl(${200+Math.random()*30}, 15%, ${20+Math.random()*20}%)` });
+      } else {
+        LOGS_TREES.push({ x: rx, y: ry, size: 14+Math.random()*8 });
+      }
+    }
+  }
+}
+buildScenery();
+
+// ═══════════════════════════════════════
+//  SISTEMA E VARIÁVEIS DE ESTADO DO JOGO
+// ═══════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+resizeCanvas(); window.addEventListener('resize', resizeCanvas);
+
+let running = false;
+const keys = {};
+let viewMode = 0; // 0 = Terceira Pessoa Chase, 1 = Cabine (Primeira Pessoa), 2 = Top-Down Mini-mapa
+let gameTime = 480; // Inicia às 08:00
+let wallet = 5000;
+let flashTimer = 0, toastTimer = 0;
+
+// Estado avançado de física do Camião (ToE3 Inspired)
+const TRUCK = {
+  x: 2000, y: 2080, angle: 0, speed: 0,
+  steer: 0, rpm: 700, gear: 0, fuel: 100, damage: 0,
+  // Articulação do Reboque (Trailer Physics)
+  trailerX: 2000, trailerY: 2150, trailerAngle: 0,
+  // Simulação de física de peso e amortecimento da cabine (Pitch & Roll Body)
+  cabinPitch: 0, cabinRoll: 0,
+  // Missão/Contrato
+  activeJob: null, hasTrailer: false, jobStage: 0 // 0=Ir buscar, 1=Entregar
+};
+
+const TRAFFIC_NPCS = [];
+function spawnTraffic() {
+  for(let i=0; i<25; i++) {
+    let r = ROADS[Math.floor(Math.random()*ROADS.length)];
+    let side = Math.random() < 0.5 ? 1 : -1;
+    let pct = Math.random();
+    TRAFFIC_NPCS.push({
+      x: r.x0 + (r.x1 - r.x0) * pct,
+      y: r.y0 + (r.y1 - r.y0) * pct + (14 * side),
+      angle: Math.atan2(r.x1-r.x0, -(r.y1-r.y0)) + (side === 1 ? 0 : Math.PI),
+      speed: 5 + Math.random() * 3,
+      color: `hsl(${Math.random()*360}, 60%, 40%)`
+    });
+  }
+}
+spawnTraffic();
+
+// Ouvintes de Inputs do teclado
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(e.code === 'KeyV') viewMode = (viewMode + 1) % 3;
+  if(e.code === 'KeyE') triggerAction();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+document.getElementById('view-toggle').onclick = () => viewMode = (viewMode + 1) % 3;
+
+// ═══════════════════════════════════════
+//  LÓGICA ECONÓMICA E CONTRATOS DE CARGA
+// ═══════════════════════════════════════
+function selectNewJob() {
+  let f = Math.floor(Math.random() * COMPANIES.length);
+  let t = (f + 1) % COMPANIES.length;
+  TRUCK.activeJob = { from: COMPANIES[f], to: COMPANIES[t] };
+  TRUCK.hasTrailer = false;
+  TRUCK.jobStage = 0;
+  
+  document.getElementById('job-title').innerHTML = `💼 Viagem: <span>${TRUCK.activeJob.from.cargo}</span>`;
+  document.getElementById('job-desc').textContent = `Recolha em: ${TRUCK.activeJob.from.name}`;
+  showToast("Novo Contrato Disponível!\nSiga o GPS até à empresa de recolha.");
+}
+
+function triggerAction() {
+  if (!TRUCK.activeJob) return;
+  
+  if (TRUCK.jobStage === 0) {
+    let dist = Math.hypot(TRUCK.x - TRUCK.activeJob.from.x, TRUCK.y - TRUCK.activeJob.from.y);
+    if (dist < 130) {
+      TRUCK.hasTrailer = true;
+      TRUCK.jobStage = 1;
+      document.getElementById('job-desc').textContent = `Entregar em: ${TRUCK.activeJob.to.name}`;
+      showToast("🚚 Reboque Engatado!\nTransporte a carga em segurança até ao destino.");
+    } else {
+      showToast("Aproxime-se do pátio da empresa de carga para engatar.");
+    }
+  } else if (TRUCK.jobStage === 1) {
+    let dist = Math.hypot(TRUCK.x - TRUCK.activeJob.to.x, TRUCK.y - TRUCK.activeJob.to.y);
+    if (dist < 130) {
+      let finalPayout = TRUCK.activeJob.from.pay;
+      let loss = Math.round(finalPayout * (TRUCK.damage / 100));
+      finalPayout -= loss;
+      
+      wallet += finalPayout;
+      document.getElementById('txt-money').textContent = `€ ${wallet.toLocaleString()}`;
+      showToast(`✅ Carga Entregue!\nGanhou: €${finalPayout} (Danos: -€${loss})`);
+      
+      TRUCK.hasTrailer = false;
+      TRUCK.activeJob = null;
+      document.getElementById('job-title').textContent = "📦 Sem Carga Ativa";
+      document.getElementById('job-desc').textContent = "Aguardando nova ordem de serviço...";
+      setTimeout(selectNewJob, 4000);
+    } else {
+      showToast("Dirija-se ao ponto de descarga destacado no mapa.");
+    }
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerText = msg; t.style.display = 'block'; toastTimer = 180;
+}
+
+// ═══════════════════════════════════════
+//  MOTOR DE FÍSICA AVANÇADO (CHASSIS, SUSPENSÃO E REBOQUE)
+// ═══════════════════════════════════════
+function updatePhysics(dt) {
+  const model = TRUCK_MODELS[selectedTruckIdx];
+  
+  // Atualização dos semáforos urbanos
+  TRAFFIC_LIGHTS.forEach(tl => {
+    tl.timer += dt;
+    if(tl.timer > 220) { tl.state = (tl.state + 1) % 3; tl.timer = 0; }
+  });
+
+  // Controlos de condução
+  const gas = keys['KeyW'] || keys['ArrowUp'];
+  const brake = keys['KeyS'] || keys['ArrowDown'];
+  const left = keys['KeyA'] || keys['ArrowLeft'];
+  const right = keys['KeyD'] || keys['ArrowRight'];
+
+  // Multiplicador de peso baseado na carga (Física Realista de Massa)
+  let massFactor = 1.0;
+  if(TRUCK.hasTrailer && TRUCK.activeJob) {
+    massFactor = 1.0 + (TRUCK.activeJob.from.weight / model.weight);
+  }
+
+  // Aceleração com curva de potência do motor (HP / Massa)
+  let accForce = (model.hp / 2200) / massFactor;
+  if (gas) {
+    TRUCK.speed += accForce * dt;
+    TRUCK.rpm = Math.min(2400, 700 + Math.abs(TRUCK.speed) * 45);
+    // Balanço físico da cabine ao arrancar (Suspensão afunda atrás)
+    TRUCK.cabinPitch = Math.min(4, TRUCK.cabinPitch + 0.3 * dt);
+  } else if (brake) {
+    if (TRUCK.speed > 0.5) {
+      TRUCK.speed -= 0.6 * dt; // Travagem pneumática vigorosa
+      TRUCK.cabinPitch = Math.max(-5, TRUCK.cabinPitch - 0.4 * dt); // Frente afunda
+    } else {
+      TRUCK.speed -= 0.15 * dt; // Marcha-atrás (Massa lenta)
+    }
+    TRUCK.rpm = Math.min(2000, 700 + Math.abs(TRUCK.speed) * 35);
+  } else {
+    TRUCK.speed *= Math.pow(0.975, dt); // Atrito/Inércia do solo natural
+    TRUCK.rpm = Math.max(700, TRUCK.rpm - 40 * dt);
+    TRUCK.cabinPitch *= Math.pow(0.85, dt); // Retorno da suspensão
+  }
+
+  // Direção progressiva (Evita capotar a altas velocidades)
+  let speedClamp = Math.max(1, Math.abs(TRUCK.speed) / 4);
+  let steerMax = 0.045 / Math.sqrt(speedClamp);
+  if (left) {
+    TRUCK.angle -= steerMax * dt;
+    TRUCK.cabinRoll = Math.min(3, TRUCK.cabinRoll + 0.2 * dt);
+  } else if (right) {
+    TRUCK.angle += steerMax * dt;
+    TRUCK.cabinRoll = Math.max(-3, TRUCK.cabinRoll - 0.2 * dt);
+  } else {
+    TRUCK.cabinRoll *= Math.pow(0.8, dt);
+  }
+
+  // Atualizar vetor posicional do cavalo mecânico
+  TRUCK.x += Math.sin(TRUCK.angle) * TRUCK.speed * dt;
+  TRUCK.y -= Math.cos(TRUCK.angle) * TRUCK.speed * dt;
+
+  // ── FÍSICA AVANÇADA DA QUINTA RODA (ARTICULAÇÃO DO REBOQUE) ──
+  const hitchDistance = 38; 
+  // Posição de engate real na traseira da cabine
+  let hitchX = TRUCK.x - Math.sin(TRUCK.angle) * hitchDistance;
+  let hitchY = TRUCK.y + Math.cos(TRUCK.angle) * hitchDistance;
+
+  // O reboque segue o ponto de engate mantendo o comprimento da barra de tração
+  let trailerLength = 75;
+  let dx = hitchX - TRUCK.trailerX;
+  let dy = hitchY - TRUCK.trailerY;
+  let currentDist = Math.hypot(dx, dy);
+  
+  if (currentDist > 0) {
+    TRUCK.trailerAngle = Math.atan2(dx, -dy);
+    // Correção rígida posicional do reboque articulado
+    TRUCK.trailerX = hitchX - Math.sin(TRUCK.trailerAngle) * trailerLength;
+    TRUCK.trailerY = hitchY + Math.cos(TRUCK.trailerAngle) * trailerLength;
+  }
+
+  // Tráfego de Inteligência Artificial Inteligente (Evitam colisões traseiras)
+  TRAFFIC_NPCS.forEach(npc => {
+    npc.x += Math.sin(npc.angle) * npc.speed * dt;
+    npc.y -= Math.cos(npc.angle) * npc.speed * dt;
+    
+    if(npc.x < 0 || npc.x > WORLD_SIZE || npc.y < 0 || npc.y > WORLD_SIZE) {
+      npc.angle += Math.PI; // Inverte o sentido nas bordas
+    }
+    
+    // IA trava se avistar o camião pesado à frente
+    if(Math.hypot(TRUCK.x - npc.x, TRUCK.y - npc.y) < 140) {
+      npc.speed = Math.max(0, npc.speed - 0.4 * dt);
+    }
+  });
+
+  // Verificação de Danos por Embate de Obstáculos Estáticos
+  LOGS_BUILDINGS.forEach(b => {
+    if(Math.hypot(TRUCK.x - b.x, TRUCK.y - b.y) < b.w * 0.7 && Math.abs(TRUCK.speed) > 2) {
+      TRUCK.damage = Math.min(100, TRUCK.damage + Math.abs(TRUCK.speed) * 0.8);
+      TRUCK.speed *= -0.4; // Ricochete físico elástico
+      flashTimer = 8;
+    }
+  });
+
+  // Consumo dinâmico de diesel e relógio do mundo
+  if (Math.abs(TRUCK.speed) > 0.1) TRUCK.fuel = Math.max(0, TRUCK.fuel - 0.0005 * dt);
+  gameTime += 0.04 * dt; if(gameTime >= 1440) gameTime = 0;
+}
+
+// ═══════════════════════════════════════
+//  MOTOR GRÁFICO PSEUDO-3D E RETICULAÇÃO PROJETIVA
+// ═══════════════════════════════════════
+function transform3D(wx, wy, wz, camX, camY, camAngle, fov, w, h) {
+  let dx = wx - camX, dy = wy - camY;
+  // Rotação da matriz com base na câmara angular
+  let cosA = Math.cos(-camAngle), sinA = Math.sin(-camAngle);
+  let rx = dx * cosA - dy * sinA;
+  let ry = dx * sinA + dy * cosA;
+  
+  if (ry <= 1) return null; // Elimina projeção atrás do plano focal de corte
+  
+  let scale = fov / ry;
+  let sx = w / 2 + rx * scale;
+  let horizon = h * 0.45;
+  let sy = horizon + (h - horizon) / (ry * 0.004 + 0.001) * 0.6 - wz * scale;
+  
+  return { sx, sy, scale: scale * 0.012, depth: ry };
+}
+
+function drawGame() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Definição da Câmara Ativa (Chase Cam vs Cockpit Cam)
+  let camX, camY, camAngle;
+  let fov = W * 0.8;
+  const horizon = H * 0.45;
+
+  if (viewMode === 0) { // 3ª Pessoa (Atrás do reboque)
+    let lookDist = 170;
+    camX = TRUCK.x - Math.sin(TRUCK.angle) * lookDist;
+    camY = TRUCK.y + Math.cos(TRUCK.angle) * lookDist;
+    camAngle = TRUCK.angle;
+  } else { // 1ª Pessoa Cockpit Interior
+    camX = TRUCK.x + Math.sin(TRUCK.angle) * 10;
+    camY = TRUCK.y - Math.cos(TRUCK.angle) * 10;
+    camAngle = TRUCK.angle;
+  }
+
+  // ── RENDERIZAR CÉU E SOLO ──
+  let skyGrd = ctx.createLinearGradient(0, 0, 0, horizon);
+  skyGrd.addColorStop(0, '#0c1524'); skyGrd.addColorStop(1, '#233554');
+  ctx.fillStyle = skyGrd; ctx.fillRect(0, 0, W, horizon);
+  ctx.fillStyle = '#111622'; ctx.fillRect(0, horizon, W, H - horizon);
+
+  // Fila de Renderização Organizada por Profundidade (Z-Buffer)
+  let renderQueue = [];
+
+  // Projetar Estradas de Asfalto
+  ROADS.forEach(r => {
+    let steps = 10;
+    for(let i=0; i<steps; i++) {
+      let px = r.x0 + (r.x1 - r.x0) * (i/steps), py = r.y0 + (r.y1 - r.y0) * (i/steps);
+      let pNextX = r.x0 + (r.x1 - r.x0) * ((i+1)/steps), pNextY = r.y0 + (r.y1 - r.y0) * ((i+1)/steps);
+      
+      let p3d0 = transform3D(px, py, 0, camX, camY, camAngle, fov, W, H);
+      let p3d1 = transform3D(pNextX, pNextY, 0, camX, camY, camAngle, fov, W, H);
+      
+      if(p3d0 && p3d1) {
+        renderQueue.push({
+          type: 'road', depth: (p3d0.depth + p3d1.depth)/2,
+          p0: p3d0, p1: p3d1, main: r.main
+        });
+      }
+    }
+  });
+
+  // Projetar Prédios Comerciais Euro-Logística
+  LOGS_BUILDINGS.forEach(b => {
+    let p = transform3D(b.x, b.y, 0, camX, camY, camAngle, fov, W, H);
+    if(p) renderQueue.push({ type: 'building', depth: p.depth, proj: p, data: b });
+  });
+
+  // Projetar Árvores das Vias
+  LOGS_TREES.forEach(t => {
+    let p = transform3D(t.x, t.y, 0, camX, camY, camAngle, fov, W, H);
+    if(p) renderQueue.push({ type: 'tree', depth: p.depth, proj: p, size: t.size });
+  });
+
+  // Projetar Pátios de Carga das Empresas Interativas
+  COMPANIES.forEach(comp => {
+    let p = transform3D(comp.x, comp.y, 0, camX, camY, camAngle, fov, W, H);
+    if(p) renderQueue.push({ type: 'company', depth: p.depth, proj: p, data: comp });
+  });
+
+  // Projetar Carros de Tráfego IA
+  TRAFFIC_NPCS.forEach(npc => {
+    let p = transform3D(npc.x, npc.y, 0, camX, camY, camAngle, fov, W, H);
+    if(p) renderQueue.push({ type: 'npc', depth: p.depth, proj: p, color: npc.color });
+  });
+
+  // Projetar Reboque/Carga do próprio Camião se estiver na câmara de 3ª pessoa
+  if (viewMode === 0 && TRUCK.hasTrailer) {
+    let pt = transform3D(TRUCK.trailerX, TRUCK.trailerY, 0, camX, camY, camAngle, fov, W, H);
+    if(pt) renderQueue.push({ type: 'trailer', depth: pt.depth, proj: pt });
+  }
+
+  // ORDENAÇÃO DE PROFUNDIDADE (Pintar os elementos do fundo para a frente)
+  renderQueue.sort((a, b) => b.depth - a.depth);
+
+  // DESENHAR ELEMENTOS PROCESSADOS
+  renderQueue.forEach(item => {
+    let p = item.proj;
+    
+    if (item.type === 'road') {
+      let r0 = item.p0.scale * ROAD_WIDTH * 15, r1 = item.p1.scale * ROAD_WIDTH * 15;
+      ctx.fillStyle = '#1e2530'; // Asfalto realista escuro
+      ctx.beginPath();
+      ctx.moveTo(item.p0.sx - r0, item.p0.sy); ctx.lineTo(item.p0.sx + r0, item.p0.sy);
+      ctx.lineTo(item.p1.sx + r1, item.p1.sy); ctx.lineTo(item.p1.sx - r1, item.p1.sy);
+      ctx.fill();
+
+      // Linhas delimitadoras de Faixas Europeias
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, item.p0.scale * 2);
+      ctx.beginPath(); ctx.moveTo(item.p0.sx, item.p0.sy); ctx.lineTo(item.p1.sx, item.p1.sy); ctx.stroke();
+    }
+    
+    else if (item.type === 'building') {
+      let b = item.data;
+      let bw = b.w * p.scale * 8, bh = b.h * p.scale * 8;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(p.sx - bw/2, p.sy - bh, bw, bh);
+      // Janelas Iluminadas Noturnas
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(p.sx - bw/4, p.sy - bh*0.7, bw*0.15, bh*0.15);
+    }
+    
+    else if (item.type === 'tree') {
+      let ts = item.size * p.scale * 8;
+      ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.arc(p.sx, p.sy - ts, ts, 0, Math.PI*2); ctx.fill(); // Copa
+      ctx.fillStyle = '#78350f'; ctx.fillRect(p.sx - ts*0.15, p.sy - ts, ts*0.3, ts); // Tronco
+    }
+    
+    else if (item.type === 'company') {
+      let size = p.scale * 150;
+      ctx.fillStyle = 'rgba(245,158,11,0.15)'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, size, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.max(10, p.scale*12)}px sans-serif`; ctx.textAlign='center';
+      ctx.fillText(item.data.name, p.sx, p.sy - size*0.4);
+    }
+    
+    else if (item.type === 'npc') {
+      let nw = p.scale * 25, nh = p.scale * 16;
+      ctx.fillStyle = item.color; ctx.fillRect(p.sx - nw/2, p.sy - nh, nw, nh);
+      ctx.fillStyle = '#000'; ctx.fillRect(p.sx - nw*0.4, p.sy - nh*0.7, nw*0.2, nh*0.4); // Vidros
+    }
+
+    else if (item.type === 'trailer') {
+      let tw = p.scale * 45, th = p.scale * 55;
+      // Balanço físico de inércia aplicado ao reboque pesado
+      let pitchOffset = TRUCK.cabinPitch * p.scale * 2;
+      ctx.fillStyle = '#334155'; ctx.fillRect(p.sx - tw/2, p.sy - th + pitchOffset, tw, th);
+      ctx.fillStyle = '#1e293b'; ctx.strokeRect(p.sx - tw/2, p.sy - th + pitchOffset, tw, th);
+    }
+  });
+
+  // ── RENDERIZAR O PRÓPRIO CAMIÃO (SEGUNDO MODO DE CÂMERA CHASE) ──
+  if (viewMode === 0) {
+    let pSelf = transform3D(TRUCK.x, TRUCK.y, 0, camX, camY, camAngle, fov, W, H);
+    if(pSelf) {
+      let cw = pSelf.scale * 42, ch = pSelf.scale * 48;
+      // Injeção de física de suspensão visual da Cabine (Pitch e Roll)
+      let pY = pSelf.sy + (TRUCK.cabinPitch * pSelf.scale * 3);
+      let pX = pSelf.sx + (TRUCK.cabinRoll * pSelf.scale * 3);
+      
+      ctx.fillStyle = TRUCK_MODELS[selectedTruckIdx].cabinColor;
+      ctx.beginPath(); ctx.roundRect(pX - cw/2, pY - ch, cw, ch, pSelf.scale*6); ctx.fill();
+      
+      // Para-brisas e defletores superiores
+      ctx.fillStyle = '#93c5fd'; ctx.fillRect(pX - cw*0.38, pY - ch*0.85, cw*0.76, ch*0.25);
+      ctx.fillStyle = '#000000'; ctx.fillRect(pX - cw*0.42, pY - ch*0.4, cw*0.12, ch*0.3); // Espelho Retrovisor Esquerdo
+    }
+  }
+
+  // ── INTERFACE COMPLETA DO PAINEL DA CABINE (COCKPIT VIEW - 1ª PESSOA) ──
+  if (viewMode === 1) {
+    drawInteriorDashboard(W, H);
+  }
+
+  updateHUDInterface();
+}
+
+function drawInteriorDashboard(W, H) {
+  let dashH = H * 0.38;
+  let dashTop = H - dashH;
+
+  // Base do Tablier Plástico Injetado Escuro
+  let dGrd = ctx.createLinearGradient(0, dashTop, 0, H);
+  dGrd.addColorStop(0, '#111827'); dGrd.addColorStop(1, '#030712');
+  ctx.fillStyle = dGrd; ctx.fillRect(0, dashTop, W, dashH);
+  ctx.strokeStyle = '#374151'; ctx.lineWidth = 3; ctx.strokeRect(0, dashTop, W, dashH);
+
+  // Computador de Bordo Central Digital (Estilo Truckers of Europe 3)
+  let cx = W / 2, cy = dashTop + dashH * 0.45;
+  ctx.fillStyle = '#020617'; ctx.fillRect(cx - 110, cy - 50, 220, 90);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2; ctx.strokeRect(cx - 110, cy - 50, 220, 90);
+
+  ctx.fillStyle = '#10b981'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'left';
+  ctx.fillText(`GEAR: M${TRUCK.gear === 0 ? 'N' : TRUCK.gear}`, cx - 90, cy - 25);
+  ctx.fillText(`RPM : ${Math.round(TRUCK.rpm)}`, cx - 90, cy - 5);
+  ctx.fillText(`FUEL: ${Math.round(TRUCK.fuel)}%`, cx - 90, cy + 15);
+  ctx.fillText(`Econ: 28.4 L/100`, cx - 90, cy + 33);
+
+  // GPS Integrado no Computador de Bordo Direito
+  ctx.fillStyle = '#0f172a'; ctx.fillRect(cx + 15, cy - 45, 80, 80);
+  ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(cx + 55, cy - 5, 4, 0, Math.PI*2); ctx.fill(); // Ícone do Camião no GPS
+
+  // Volante Pesado Reativo (Gira de acordo com as teclas pressionadas)
+  ctx.save();
+  ctx.translate(W * 0.28, H - dashH * 0.4);
+  let steerAngle = (keys['KeyA'] || keys['ArrowLeft']) ? -0.8 : (keys['KeyD'] || keys['ArrowRight']) ? 0.8 : 0;
+  ctx.rotate(steerAngle);
+  
+  ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.arc(0, 0, 70, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#374151'; ctx.fillRect(-15, -15, 30, 30); // Centro do Volante
+  ctx.restore();
+}
+
+function drawTopDownMiniMap() {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, W, H);
+  
+  ctx.save();
+  ctx.translate(W/2 - TRUCK.x * 0.25, H/2 - TRUCK.y * 0.25);
+  ctx.scale(0.25, 0.25);
+
+  // Desenhar Malha de Estradas
+  ROADS.forEach(r => {
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = ROAD_WIDTH * 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y1); ctx.stroke();
+  });
+
+  // Desenhar Cargas/Empresas
+  COMPANIES.forEach(c => {
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(c.x, c.y, 40, 0, Math.PI*2); ctx.fill();
+  });
+
+  // Desenhar Camião Jogador
+  ctx.save();
+  ctx.translate(TRUCK.x, TRUCK.y); ctx.rotate(TRUCK.angle);
+  ctx.fillStyle = TRUCK_MODELS[selectedTruckIdx].cabinColor;
+  ctx.fillRect(-16, -30, 32, 60);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════
+//  SINALIZAÇÃO HUD DE INSTRUMENTAÇÃO
+// ═══════════════════════════════════════
+function updateHUDInterface() {
+  const spdKmh = Math.abs(TRUCK.speed) * 3.6;
+  document.getElementById('txt-speed').textContent = `${Math.round(spdKmh)} km/h`;
+  document.getElementById('txt-fuel').textContent = `${Math.round(TRUCK.fuel)}%`;
+  
+  let gText = 'N';
+  if (TRUCK.speed > 0.2) gText = `D${Math.min(12, Math.floor(spdKmh/8)+1)}`;
+  if (TRUCK.speed < -0.2) gText = 'R';
+  document.getElementById('txt-gear').textContent = gText;
+
+  document.getElementById('txt-damage').textContent = `${Math.round(TRUCK.damage)}%`;
+  document.getElementById('bar-damage').style.width = `${TRUCK.damage}%`;
+
+  // Atualizar progresso da missão se tiver reboque ativo
+  if(TRUCK.activeJob && TRUCK.hasTrailer) {
+    let totalD = Math.hypot(TRUCK.activeJob.from.x - TRUCK.activeJob.to.x, TRUCK.activeJob.from.y - TRUCK.activeJob.to.y);
+    let curD = Math.hypot(TRUCK.x - TRUCK.activeJob.to.x, TRUCK.y - TRUCK.activeJob.to.y);
+    let prog = Math.max(0, Math.min(100, (1 - (curD / totalD)) * 100));
+    document.getElementById('bar-progress').style.width = `${prog}%`;
+    document.getElementById('txt-progress').textContent = `${Math.round(prog)}%`;
+  }
+
+  // Avançar Relógio HUD
+  let h = Math.floor(gameTime / 60), m = Math.floor(gameTime % 60);
+  document.getElementById('txt-time').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+
+  // Controladores de Timers de Feedback Visual
+  if(flashTimer > 0) {
+    flashTimer--; document.getElementById('damage-flash').style.background = 'rgba(239,68,68,0.25)';
+  } else {
+    document.getElementById('damage-flash').style.background = 'rgba(239,68,68,0)';
+  }
+  if(toastTimer > 0) toastTimer--; else document.getElementById('toast').style.display = 'none';
+}
+
+// Controls Tácteis Emulados Mobile integrados
+(() => {
+  const tBtns = [
+    { name: '▲', code: 'KeyW', b: 120, l: 40 }, { name: '▼', code: 'KeyS', b: 50, l: 40 },
+    { name: '◀', code: 'KeyA', b: 50, r: 120 }, { name: '▶', code: 'KeyD', b: 50, r: 40 },
+    { name: 'ENGATAR (E)', code: 'KeyE', b: 120, r: 40 }
+  ];
+  const container = document.createElement('div');
+  container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:100;';
+  tBtns.forEach(b => {
+    const btn = document.createElement('button'); btn.textContent = b.name;
+    btn.style.cssText = `position:fixed;width:65px;height:60px;background:rgba(15,23,42,0.7);
+      border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:8px;font-size:16px;
+      pointer-events:all;font-weight:bold;user-select:none;-webkit-tap-highlight-color:transparent;`;
+    if(b.b) btn.style.bottom = `${b.b}px`; if(b.l) btn.style.left = `${b.l}px`; if(b.r) btn.style.right = `${b.r}px`;
+    
+    btn.addEventListener('touchstart', e => { e.preventDefault(); keys[b.code] = true; if(b.code==='KeyE') triggerAction(); });
+    btn.addEventListener('touchend', e => { e.preventDefault(); keys[b.code] = false; });
+    btn.addEventListener('mousedown', () => { keys[b.code] = true; if(b.code==='KeyE') triggerAction(); });
+    btn.addEventListener('mouseup', () => keys[b.code] = false);
+    container.appendChild(btn);
+  });
+  document.body.appendChild(container);
+})();
+
+// ═══════════════════════════════════════
+//  GAME LOOP PRINCIPAL INTERATIVO
+// ═══════════════════════════════════════
+let lastTimestamp = 0;
+function gameLoop(ts) {
+  if (!running) return;
+  let dt = Math.min((ts - lastTimestamp) / 16.67, 3);
+  lastTimestamp = ts;
+
+  updatePhysics(dt);
+  if (viewMode === 2) {
+    drawTopDownMiniMap();
+  } else {
+    drawGame();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  document.getElementById('menu').style.display = 'none';
+  running = true;
+  lastTimestamp = performance.now();
+  selectNewJob();
+  requestAnimationFrame(gameLoop);
+}
+document.getElementById('btnStart').onclick = startGame;
+</script>
+</body>
+</html>
